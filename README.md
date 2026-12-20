@@ -1,6 +1,6 @@
 # RAG Financial Pipeline
 
-> Production-grade Retrieval-Augmented Generation over Brazilian public financial data — built on the same architecture used to map **74M+ companies** across **30+ data sources**, serving **3,000+ active clients**.
+> Production-grade Retrieval-Augmented Generation over Brazilian public financial data: ingestion, local multilingual embeddings in pgvector, hybrid search and a FastAPI question-answering endpoint. Public reference build of the RAG architecture I use in production.
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=flat-square&logo=fastapi&logoColor=white)
@@ -189,8 +189,8 @@ Indexes: `ivfflat (embedding vector_cosine_ops)`, GIN on `metadata`, unique on `
 
 ## Author
 
-**Vinicius Fernandes** — AI / Data Engineer
+**Vinicius Fernandes** — AI & Backend Engineer
 
-Built on production experience mapping 74M+ companies across 30+ data sources at scale.
+Built on production experience with data pipelines, backend services and applied AI.
 
-[LinkedIn](https://www.linkedin.com/in/viniciusfernandes-1b3a79361) · [GitHub](https://github.com/devviniciusfmk-sys)
+[LinkedIn](https://www.linkedin.com/in/viniciusfmk36) · [GitHub](https://github.com/devviniciusfmk-sys)
