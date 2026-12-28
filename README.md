@@ -1,6 +1,6 @@
 # RAG Financial Pipeline
 
-> Production-grade Retrieval-Augmented Generation over Brazilian public financial data: ingestion, local multilingual embeddings in pgvector, hybrid search and a FastAPI question-answering endpoint. Public reference build of the RAG architecture I use in production.
+> Ask questions about Brazilian companies and banks, using public government data. It covers ingestion, local multilingual embeddings in pgvector, hybrid search and a FastAPI endpoint that answers with an LLM.
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=flat-square&logo=fastapi&logoColor=white)
@@ -56,7 +56,7 @@ POST /ask → "Which banks participate in Open Finance?"
 
 ## Dashboard
 
-Live analytics over 22,637 indexed records
+A local Metabase dashboard over 22,637 indexed records
 from Receita Federal, CVM and Bacen Open Finance.
 
 ![Dashboard](docs/dashboard-preview.jpg)
@@ -151,12 +151,12 @@ pytest tests/test_cleaner.py -v
 | File | Tests | Covers |
 |---|---|---|
 | `test_cleaner.py` | 56 | CNPJ check digit, capital parsing, chunking, Estabelecimentos join, round-trip |
-| `test_embeddings.py` | 16 | Shape (n,384), float32, normalized, batch processing |
+| `test_embeddings.py` | 15 | Shape (n,384), float32, normalized, batch processing |
 | `test_api.py` | 20 | All endpoints, CORS, 422/500/502/503 error handling |
-| `test_chain.py` | 14 | Fallback, no-context guard, invalid key, all-fail |
+| `test_chain.py` | 12 | Fallback, no-context guard, invalid key, all-fail |
 | `test_downloader.py` | 12 | RFB share discovery, URL building, zip/JSON validation, zip-slip |
 
-No database, network or API key required to run tests.
+No database or API key required to run tests. The embedding tests download the model once and are skipped when it is not available.
 
 ## Database Schema
 
@@ -189,8 +189,6 @@ Indexes: `ivfflat (embedding vector_cosine_ops)`, GIN on `metadata`, unique on `
 
 ## Author
 
-**Vinicius Fernandes** — AI & Backend Engineer
-
-Built on production experience with data pipelines, backend services and applied AI.
+**Vinicius Fernandes** — Senior AI Engineer
 
 [LinkedIn](https://www.linkedin.com/in/viniciusfmk36) · [GitHub](https://github.com/devviniciusfmk-sys)
