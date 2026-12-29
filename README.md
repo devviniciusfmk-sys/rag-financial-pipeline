@@ -93,11 +93,9 @@ docker compose ps    # wait for "healthy"
 
 ### CPU dependency lock
 
-The Linux lock records the packages installed in the Python 3.11 CPU environment. This is why it pins `filelock==4.6.1` and `markupsafe==3.0.3`, both older than in the previous lock. Other platforms should install `requirements.txt`. The lock header includes the command for resolving the Linux dependencies again.
+The Linux lock records the packages installed in the Python 3.11 CPU environment. This is why it pins `filelock==4.6.1` and `markupsafe==3.0.3`, both older than in the previous lock. Other platforms should install `requirements.txt`. The lock header includes a command to regenerate it. It needs [uv](https://docs.astral.sh/uv/) and may change versions.
 
 ## Build the index
-
-**Upgrading an existing Compose index.** If you indexed with the previous default, `all-MiniLM-L6-v2`, regenerate every stored embedding before serving queries with the new model. Both models produce 384-dimensional vectors, so the database accepts a mixture even though their similarity scores are unreliable. Keep the existing API and index on the old model during migration. Point the indexer at a fresh database, set `EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2`, and rebuild from the same sources and row limits. Switch the API to the new database and model together once indexing completes.
 
 ```bash
 # Demo mode — downloads slice 0 of each source (~1.5GB), indexes 20k companies
@@ -106,6 +104,21 @@ python -m scripts.build_index --limit 20000
 # Full mode — all sources, millions of records
 python -m scripts.build_index --limit 0
 ```
+
+### Upgrading an existing Compose index
+
+This applies if you indexed inside the `api` container with the old Compose default, `all-MiniLM-L6-v2`. Both models produce 384-dimensional vectors, so the database accepts a mixture even though their similarity scores are unreliable. Stop the API, rebuild every embedding in the same database, then start it with the new model:
+
+```bash
+docker compose --profile app stop api
+EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2 docker compose --profile app run --rm --build api \
+  python -m scripts.build_index --reset --limit 20000
+EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2 docker compose --profile app up -d
+```
+
+`--reset` empties the table before indexing, so keep the API stopped until the rebuild finishes. Use the same sources and row limit as your original run (`--full` if you indexed everything).
+
+To keep the current index and the old model instead, start the API with `EMBEDDING_MODEL=all-MiniLM-L6-v2 docker compose --profile app up -d --build`, or set that variable in `.env`.
 
 ## Run the API
 

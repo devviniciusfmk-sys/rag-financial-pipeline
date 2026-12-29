@@ -1,6 +1,6 @@
 # CPU runtime for Linux x86_64 / CPython 3.11 (Docker).
 # Snapshot of the installed CPU runtime, including requested extras.
-# For other platforms use requirements.txt. To resolve the Linux lock again:
+# For other platforms use requirements.txt. To regenerate it (versions may change; needs uv):
 # uv pip compile --python-version 3.11 --python-platform x86_64-manylinux_2_28 --only-binary :all: --no-annotate --emit-find-links -o requirements.lock.txt requirements.txt
 --find-links https://download.pytorch.org/whl/cpu/torch/
 aiohappyeyeballs==2.7.1
