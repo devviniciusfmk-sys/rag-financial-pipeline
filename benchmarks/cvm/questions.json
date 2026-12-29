@@ -1,0 +1,216 @@
+[
+  {
+    "question": "Qual é o cadastro da B3, a Brasil Bolsa Balcão?",
+    "relevant": [
+      "09346601000125"
+    ]
+  },
+  {
+    "question": "Onde encontro a razão social do Banco do Brasil?",
+    "relevant": [
+      "00000000000191"
+    ]
+  },
+  {
+    "question": "Procuro a transportadora BBM Logística. Qual registro corresponde a ela?",
+    "relevant": [
+      "01107327000120"
+    ]
+  },
+  {
+    "question": "Qual é o CNPJ da Bionexo?",
+    "relevant": [
+      "04069709000102"
+    ]
+  },
+  {
+    "question": "Como a BrasilAgro aparece no cadastro de companhias abertas?",
+    "relevant": [
+      "07628528000159"
+    ]
+  },
+  {
+    "question": "Quem transmite energia com o nome de Cachoeira Paulista?",
+    "relevant": [
+      "05336882000184"
+    ]
+  },
+  {
+    "question": "Qual companhia usa o nome comercial CEMIG GT?",
+    "relevant": [
+      "06981176000158"
+    ]
+  },
+  {
+    "question": "Em que cadastro aparece a Ferbasa, de ferro-ligas?",
+    "relevant": [
+      "15141799000103"
+    ]
+  },
+  {
+    "question": "Qual é a empresa de saneamento do Paraná conhecida como Sanepar?",
+    "relevant": [
+      "76484013000145"
+    ]
+  },
+  {
+    "question": "Que companhia está cadastrada com o nome comercial Kroton Educacional?",
+    "relevant": [
+      "02800026000140"
+    ]
+  },
+  {
+    "question": "Qual é o registro da companhia de água e esgoto do Ceará?",
+    "relevant": [
+      "07040108000157"
+    ]
+  },
+  {
+    "question": "Qual é a razão social da CEB de Brasília?",
+    "relevant": [
+      "00070698000111"
+    ]
+  },
+  {
+    "question": "Como se chama a companhia paranaense de energia conhecida como Copel?",
+    "relevant": [
+      "76483817000120"
+    ]
+  },
+  {
+    "question": "Quem opera as rodovias Ayrton Senna e Carvalho Pinto sob o nome Ecopistas?",
+    "relevant": [
+      "10841050000155"
+    ]
+  },
+  {
+    "question": "Qual concessionária responde pelo sistema Anhanguera e Bandeirantes?",
+    "relevant": [
+      "02451848000162"
+    ]
+  },
+  {
+    "question": "Qual é a operadora de viagens CVC Brasil?",
+    "relevant": [
+      "10760260000119"
+    ]
+  },
+  {
+    "question": "Busco a Eldorado que trabalha com celulose. Qual é a empresa?",
+    "relevant": [
+      "07401436000131"
+    ]
+  },
+  {
+    "question": "Qual é o registro da fabricante de aeronaves Embraer?",
+    "relevant": [
+      "07689002000189"
+    ]
+  },
+  {
+    "question": "Qual empresa usa o nome comercial Tractebel Energia no cadastro?",
+    "relevant": [
+      "02474103000119"
+    ]
+  },
+  {
+    "question": "Quero o registro da FTL, a ferrovia Transnordestina Logística. Qual é?",
+    "relevant": [
+      "17234244000131"
+    ]
+  },
+  {
+    "question": "Onde aparece a holding de saúde Hapvida Participações e Investimentos?",
+    "relevant": [
+      "05197443000138"
+    ]
+  },
+  {
+    "question": "Qual empresa de telecomunicações aparece como Ligga?",
+    "relevant": [
+      "04368865000166"
+    ]
+  },
+  {
+    "question": "A razão social da Lupo consta em qual registro?",
+    "relevant": [
+      "43948405000169"
+    ]
+  },
+  {
+    "question": "Como encontro as lojas Marisa na CVM?",
+    "relevant": [
+      "61189288000189"
+    ]
+  },
+  {
+    "question": "Qual é o cadastro específico da Metalúrgica Gerdau?",
+    "relevant": [
+      "92690783000109"
+    ]
+  },
+  {
+    "question": "Qual é a companhia de alimentos chamada Minerva?",
+    "relevant": [
+      "67620377000114"
+    ]
+  },
+  {
+    "question": "Qual é a empresa Orizon que atua com valorização de resíduos?",
+    "relevant": [
+      "11421994000136"
+    ]
+  },
+  {
+    "question": "Quem aparece sob o nome comercial Petrobras?",
+    "relevant": [
+      "33000167000101"
+    ]
+  },
+  {
+    "question": "Qual é o registro da escola de ginástica e dança Smart Fit?",
+    "relevant": [
+      "07594978000178"
+    ]
+  },
+  {
+    "question": "Como está registrada a Telebrás?",
+    "relevant": [
+      "00336701000104"
+    ]
+  },
+  {
+    "question": "Qual é a razão social da operadora TIM?",
+    "relevant": [
+      "02421421000111"
+    ]
+  },
+  {
+    "question": "Qual é o nome cadastrado das usinas siderúrgicas conhecidas como Usiminas?",
+    "relevant": [
+      "60894730000105"
+    ]
+  },
+  {
+    "question": "Quais empresas estão classificadas no setor de papel e celulose?",
+    "relevant": [
+      "07401436000131",
+      "16404287000155",
+      "60730348000166",
+      "89637490000145"
+    ]
+  },
+  {
+    "question": "Quais companhias têm arrendamento mercantil como setor na CVM?",
+    "relevant": [
+      "47509120000182",
+      "65654303000173"
+    ]
+  },
+  {
+    "question": "Quais empresas estão no setor de bolsas de valores, mercadorias e futuros?",
+    "relevant": [
+      "09346601000125"
+    ]
+  }
+]

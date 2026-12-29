@@ -178,8 +178,15 @@ python -m scripts.compare_retrieval
 
 That command ranks the synthetic answer key in `eval/gabarito.json`. It does not query PostgreSQL and does not load an embedding model. Figures from the synthetic key are not a result on company data, so they are not listed here.
 
-Company index, recall@5: not measured.
-Company index, MRR: not measured.
+### Measure the live search API
+
+The [CVM search benchmark](.github/workflows/search-benchmark.yml) builds the CPU image, indexes 652 real CVM companies in a fresh pgvector database, and sends 35 Portuguese questions to `GET /search` in each of the three modes. It runs on pull requests and supports manual runs. The public embedding model runs in the container. Search requires no OpenRouter key.
+
+Open the **CVM search benchmark** run in GitHub Actions for the measured Recall@5, MRR@5 and MRR@50. The **cvm-search-metrics** artifact contains the expected and returned CNPJs for every request, the model reported by the running API, the commit and the input file hashes. A failed request or an incomplete index fails the run. Metrics for the larger, three-source index are still unmeasured.
+
+The [benchmark corpus](benchmarks/cvm/companies.csv) contains the first active record per 14-digit CNPJ in the [CVM public company registry](https://dados.cvm.gov.br/dados/CIA_ABERTA/CAD/DADOS/cad_cia_aberta.csv) snapshot used here (source CSV SHA-256 `37cd4365370c87b67dd47fc7ca56502936f2acf486ce5292583b8f17734b1118`). It keeps the legal and trade names, company identifiers, registration status, sector and state. The [answer key](benchmarks/cvm/questions.json) has 32 company lookups and three sector questions. Each sector question includes every matching CNPJ in this snapshot.
+
+Recall@5 is the fraction of expected companies in the first five results, averaged over questions. MRR gives each question the reciprocal of the first correct rank, or zero for a miss. The benchmark sends separate requests for limits 5 and 50 because the hybrid candidate pool depends on the limit.
 
 ## Test Suite
 
