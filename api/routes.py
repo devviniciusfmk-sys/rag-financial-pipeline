@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
@@ -153,7 +153,7 @@ def ask(payload: AskRequest, chain: RAGChain = Depends(get_chain)) -> AskRespons
 @router.get(
     "/search",
     response_model=list[SearchItem],
-    summary="Busca semantica por similaridade de cosseno",
+    summary="Busca por vetor, trigrama ou hibrido",
 )
 def search(
     q: str = Query(..., min_length=2, max_length=500, description="Termo de busca"),
@@ -162,6 +162,9 @@ def search(
     porte: str | None = Query(None, max_length=40),
     source: str | None = Query(None, max_length=40),
     min_score: float = Query(-1.0, ge=-1.0, le=1.0),
+    mode: Literal["vector", "trigram", "hybrid"] = Query(
+        "hybrid", description="vector, trigram ou hybrid"
+    ),
     engine: SemanticSearch = Depends(get_search),
 ) -> list[SearchItem]:
     try:
@@ -172,6 +175,7 @@ def search(
             porte=porte,
             source=source,
             min_score=min_score,
+            mode=mode,
         )
     except Exception as exc:  # noqa: BLE001
         logger.exception("erro em /search")

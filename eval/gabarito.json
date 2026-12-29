@@ -1,0 +1,68 @@
+{
+  "kind": "sintetico",
+  "k": 5,
+  "weights": {"name": 0.4, "text": 0.6, "prefix": 0.4},
+  "note": "Empresas e notas inventadas. Nao sao o indice da Receita, da CVM nem do Bacen. Cada candidato ja traz as quatro notas para a comparacao rodar sem banco e sem modelo.",
+  "questions": [
+    {
+      "id": "nome",
+      "question": "Quem e a Alfa Meios?",
+      "relevant_ids": ["alfa"],
+      "candidates": [
+        {"id": "alfa", "vector_score": 0.12, "name_score": 1.0, "text_score": 0.2, "prefix_hit": 1},
+        {"id": "h1", "vector_score": 0.99, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "h2", "vector_score": 0.95, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "h3", "vector_score": 0.91, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "h4", "vector_score": 0.87, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "h5", "vector_score": 0.83, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "h6", "vector_score": 0.79, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "h7", "vector_score": 0.75, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0}
+      ]
+    },
+    {
+      "id": "sentido",
+      "question": "Instituicao do mesmo ramo, sem o nome na consulta.",
+      "relevant_ids": ["beta"],
+      "candidates": [
+        {"id": "a1", "vector_score": 0.55, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "a2", "vector_score": 0.50, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "a3", "vector_score": 0.45, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "a4", "vector_score": 0.40, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "a5", "vector_score": 0.35, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "a6", "vector_score": 0.30, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "beta", "vector_score": 0.99, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "decoy", "vector_score": 0.02, "name_score": 1.0, "text_score": 1.0, "prefix_hit": 1}
+      ]
+    },
+    {
+      "id": "ambos",
+      "question": "Gama Fomento pelo nome e pelo ramo.",
+      "relevant_ids": ["gama"],
+      "candidates": [
+        {"id": "gama", "vector_score": 0.90, "name_score": 0.8, "text_score": 0.7, "prefix_hit": 1},
+        {"id": "p1", "vector_score": 0.50, "name_score": 0.2, "text_score": 0.2, "prefix_hit": 0},
+        {"id": "p2", "vector_score": 0.48, "name_score": 0.1, "text_score": 0.1, "prefix_hit": 0},
+        {"id": "p3", "vector_score": 0.46, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "p4", "vector_score": 0.44, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "p5", "vector_score": 0.42, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "p6", "vector_score": 0.40, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "p7", "vector_score": 0.38, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0}
+      ]
+    },
+    {
+      "id": "parcial",
+      "question": "Dois acertos: um pelo vetor e outro pelo nome.",
+      "relevant_ids": ["n1", "n2"],
+      "candidates": [
+        {"id": "m1", "vector_score": 0.90, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "m2", "vector_score": 0.80, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "m3", "vector_score": 0.70, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "m4", "vector_score": 0.60, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "m5", "vector_score": 0.50, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "m6", "vector_score": 0.40, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "n1", "vector_score": 0.98, "name_score": 0.0, "text_score": 0.0, "prefix_hit": 0},
+        {"id": "n2", "vector_score": 0.10, "name_score": 1.0, "text_score": 0.5, "prefix_hit": 1}
+      ]
+    }
+  ]
+}

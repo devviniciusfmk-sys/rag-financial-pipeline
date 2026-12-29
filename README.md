@@ -140,11 +140,31 @@ RuntimeError with full context preserved
 
 Response includes `model_used` and `fallback_used` fields for observability.
 
+## Retrieval comparison
+
+Three modes share one score: `vector` (cosine only), `trigram` (company name, chunk text and exact prefix) and `hybrid` (all four). The default stays hybrid.
+
+```bash
+python -m scripts.compare_retrieval
+```
+
+That command ranks the synthetic answer key in `eval/gabarito.json`. It does not query PostgreSQL and does not load an embedding model. Recall@5 and MRR on the company index are not measured yet.
+
+Measured on that synthetic key (4 questions), on 2026-12-29:
+
+| Mode | Recall@5 | MRR |
+|---|---:|---:|
+| vector | 0.6250 | 0.7812 |
+| trigram | 0.6250 | 0.7812 |
+| hybrid | 1.0000 | 0.8750 |
+
+The averages match. The rankings do not: vector misses the name question, trigram misses the meaning question, and hybrid keeps both relevant rows in the mixed question.
+
 ## Test Suite
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                          # 115 tests
+pytest                          # 115 before the mode tests; test_retrieval_modes.py adds 7. The full suite was not re-run.
 pytest tests/test_cleaner.py -v
 ```
 
@@ -155,6 +175,7 @@ pytest tests/test_cleaner.py -v
 | `test_api.py` | 20 | All endpoints, CORS, 422/500/502/503 error handling |
 | `test_chain.py` | 12 | Fallback, no-context guard, invalid key, all-fail |
 | `test_downloader.py` | 12 | RFB share discovery, URL building, zip/JSON validation, zip-slip |
+| `test_retrieval_modes.py` | 7 | Vector, trigram and hybrid score, plus synthetic recall@5 and MRR |
 
 No database or API key required to run tests. The embedding tests download the model once and are skipped when it is not available.
 

@@ -13,6 +13,7 @@ from psycopg2.extras import Json, RealDictCursor, execute_values
 from psycopg2.pool import ThreadedConnectionPool
 
 from config import settings, setup_logging
+from retrieval.metrics import combined_score, retrieval_weights
 
 logger = setup_logging()
 
@@ -58,12 +59,14 @@ def build_search_query(
     name_weight: float = 0.4,
     text_weight: float = 0.6,
     prefix_weight: float = 0.4,
+    mode: str = "hybrid",
 ) -> tuple[str, list[Any]]:
-    """Monta o SQL da busca hibrida e a lista de parametros na ordem correta.
+    """Monta o SQL de um modo e a lista de parametros na ordem correta.
 
     Funcao pura, separada de `VectorStore.search` para poder ser testada sem
-    banco: sao 12 placeholders em 4 sinais, e trocar a ordem de dois deles
-    corrompe o ranking silenciosamente.
+    banco. No hibrido e no vetor sao 12 placeholders em 4 sinais; trocar a
+    ordem de dois deles corrompe o ranking silenciosamente. O trigrama nao
+    calcula cosseno, entao nao recebe o literal do vetor.
     """
     where_parts: list[str] = []
     filter_params: list[Any] = []
@@ -79,10 +82,44 @@ def build_search_query(
     where = f"WHERE {' AND '.join(where_parts)}" if where_parts else ""
 
     term = query_text.strip() if query_text and query_text.strip() else None
-    w_name = float(name_weight) if term else 0.0
-    w_text = float(text_weight) if term else 0.0
-    w_prefix = float(prefix_weight) if term else 0.0
+    _, w_name, w_text, w_prefix = retrieval_weights(
+        mode,
+        has_term=term is not None,
+        name_weight=name_weight,
+        text_weight=text_weight,
+        prefix_weight=prefix_weight,
+    )
     prefix_pattern = f"{term}%" if term else "~~sem-prefixo~~"
+    lexical_order = """
+                 + %s * word_similarity(%s, COALESCE(metadata->>'razao_social', ''))
+                 + %s * word_similarity(%s, text_chunk)
+                 + %s * (COALESCE(metadata->>'razao_social', '') ILIKE %s)::int"""
+    lexical_params = [
+        w_name, term or "",
+        w_text, term or "",
+        w_prefix, prefix_pattern,
+    ]
+
+    if mode == "trigram":
+        query = f"""
+        SELECT id,
+               cnpj,
+               text_chunk,
+               metadata,
+               created_at,
+               0::float AS vector_score,
+               word_similarity(%s, COALESCE(metadata->>'razao_social', '')) AS name_score,
+               word_similarity(%s, text_chunk) AS text_score,
+               (COALESCE(metadata->>'razao_social', '') ILIKE %s)::int AS prefix_hit
+        FROM {table}
+        {where}
+        ORDER BY 0::float
+                 {lexical_order}
+                 DESC
+        LIMIT %s
+    """
+        params = [term or "", term or "", prefix_pattern] + filter_params + lexical_params + [int(top_k)]
+        return query, params
 
     query = f"""
         SELECT id,
@@ -96,23 +133,17 @@ def build_search_query(
                (COALESCE(metadata->>'razao_social', '') ILIKE %s)::int AS prefix_hit
         FROM {table}
         {where}
-        ORDER BY (1 - (embedding <=> %s::vector))
-                 + %s * word_similarity(%s, COALESCE(metadata->>'razao_social', ''))
-                 + %s * word_similarity(%s, text_chunk)
-                 + %s * (COALESCE(metadata->>'razao_social', '') ILIKE %s)::int
+        ORDER BY (1 * (1 - (embedding <=> %s::vector)))
+                 {lexical_order}
                  DESC
         LIMIT %s
     """
     params = (
         [vector_literal, term or "", term or "", prefix_pattern]
         + filter_params
-        + [
-            vector_literal,
-            w_name, term or "",
-            w_text, term or "",
-            w_prefix, prefix_pattern,
-            int(top_k),
-        ]
+        + [vector_literal]
+        + lexical_params
+        + [int(top_k)]
     )
     return query, params
 
@@ -314,6 +345,7 @@ class VectorStore:
         name_weight: float = 0.4,
         text_weight: float = 0.6,
         prefix_weight: float = 0.4,
+        mode: str = "hybrid",
     ) -> list[dict[str, Any]]:
         """Busca hibrida: cosseno no embedding + trigrama na razao social.
 
@@ -339,19 +371,26 @@ class VectorStore:
         nada, para nunca devolver lista vazia quando ha candidatos ruins.
         """
         term = query_text.strip() if query_text and query_text.strip() else None
-        weight = float(name_weight) if term else 0.0
-        text_weight = float(text_weight) if term else 0.0
-        prefix_weight = float(prefix_weight) if term else 0.0
+        weights = retrieval_weights(
+            mode,
+            has_term=term is not None,
+            name_weight=name_weight,
+            text_weight=text_weight,
+            prefix_weight=prefix_weight,
+        )
+        if mode != "trigram" and query_embedding is None:
+            raise ValueError("busca vetorial precisa do embedding da consulta")
 
         query, params = build_search_query(
             table=TABLE_NAME,
-            vector_literal=to_vector_literal(query_embedding),
+            vector_literal="" if mode == "trigram" else to_vector_literal(query_embedding),
             query_text=query_text,
             filters={"uf": uf, "porte": porte, "source": source},
             top_k=top_k,
             name_weight=name_weight,
             text_weight=text_weight,
             prefix_weight=prefix_weight,
+            mode=mode,
         )
         with self.cursor() as cur:
             cur.execute(query, params)
@@ -363,7 +402,7 @@ class VectorStore:
             name_score = float(row["name_score"] or 0.0)
             text_score = float(row["text_score"] or 0.0)
             prefix_hit = int(row["prefix_hit"] or 0)
-            if vector_score < min_score:
+            if mode != "trigram" and vector_score < min_score:
                 continue
             metadata = row["metadata"] or {}
             results.append(
@@ -372,10 +411,9 @@ class VectorStore:
                     "cnpj": row["cnpj"],
                     "text_chunk": row["text_chunk"],
                     "score": round(
-                        vector_score
-                        + weight * name_score
-                        + text_weight * text_score
-                        + prefix_weight * prefix_hit,
+                        combined_score(
+                            vector_score, name_score, text_score, prefix_hit, weights
+                        ),
                         4,
                     ),
                     "vector_score": round(vector_score, 4),
