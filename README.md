@@ -172,19 +172,25 @@ I can match a trade name only if it was indexed. Search uses the legal name, the
 
 Three modes share one score: `vector` (cosine only), `trigram` (company name, stored trade name, chunk text and exact prefix) and `hybrid` (all four). The default stays hybrid.
 
-```bash
-python -m scripts.compare_retrieval
-```
+### Measured results on the CVM sample
 
-That command ranks the synthetic answer key in `eval/gabarito.json`. It does not query PostgreSQL and does not load an embedding model. Figures from the synthetic key are not a result on company data, so they are not listed here.
+On 29 December 2026, GitHub Actions measured the three modes on 35 questions and 652 companies with `paraphrase-multilingual-MiniLM-L12-v2`. The PR head was `a74d3df`. The report records `e803502`, the temporary merge commit that GitHub tested. [Benchmark run 52578514384](https://github.com/devviniciusfmk-sys/rag-financial-pipeline/actions/runs/52578514384)
 
-### Measure the live search API
+| Mode | Recall@5 | MRR@5 | MRR@50 |
+| --- | ---: | ---: | ---: |
+| vector | 0.7429 | 0.7238 | 0.7310 |
+| trigram | 0.9571 | 0.9714 | 0.9736 |
+| hybrid | 0.9643 | 0.9714 | 0.9732 |
+
+Of the 35 questions, 32 ask for one specific company, usually by its legal name, trade name or abbreviation. The other three ask for all companies in a sector. The scores therefore mostly reflect company lookup by name. [Benchmark questions and expected CNPJs](benchmarks/cvm/questions.json)
+
+### Reproduce the measurement
 
 The [CVM search benchmark](.github/workflows/search-benchmark.yml) builds the CPU image, indexes 652 real CVM companies in a fresh pgvector database, and sends 35 Portuguese questions to `GET /search` in each of the three modes. It runs on pull requests and supports manual runs. The public embedding model runs in the container. Search requires no OpenRouter key.
 
-Open the **CVM search benchmark** run in GitHub Actions for the measured Recall@5, MRR@5 and MRR@50. The **cvm-search-metrics** artifact contains the expected and returned CNPJs for every request, the model reported by the running API, the commit and the input file hashes. A failed request or an incomplete index fails the run. Metrics for the larger, three-source index are still unmeasured.
+The **cvm-search-metrics** artifact contains the expected and returned CNPJs for every request, the model reported by the running API, the commit and the input file hashes. A failed request or an incomplete index fails the run. Metrics for the larger, three-source index are still unmeasured.
 
-The [benchmark corpus](benchmarks/cvm/companies.csv) contains the first active record per 14-digit CNPJ in the [CVM public company registry](https://dados.cvm.gov.br/dados/CIA_ABERTA/CAD/DADOS/cad_cia_aberta.csv) snapshot used here (source CSV SHA-256 `37cd4365370c87b67dd47fc7ca56502936f2acf486ce5292583b8f17734b1118`). It keeps the legal and trade names, company identifiers, registration status, sector and state. The [answer key](benchmarks/cvm/questions.json) has 32 company lookups and three sector questions. Each sector question includes every matching CNPJ in this snapshot.
+The [benchmark corpus](benchmarks/cvm/companies.csv) contains the first active record per 14-digit CNPJ in the [CVM public company registry](https://dados.cvm.gov.br/dados/CIA_ABERTA/CAD/DADOS/cad_cia_aberta.csv) snapshot used here (source CSV SHA-256 `37cd4365370c87b67dd47fc7ca56502936f2acf486ce5292583b8f17734b1118`). It keeps the legal and trade names, company identifiers, registration status, sector and state. Each sector question includes every matching CNPJ in this snapshot.
 
 Recall@5 is the fraction of expected companies in the first five results, averaged over questions. MRR gives each question the reciprocal of the first correct rank, or zero for a miss. The benchmark sends separate requests for limits 5 and 50 because the hybrid candidate pool depends on the limit.
 
@@ -204,7 +210,7 @@ pytest tests/test_cleaner.py -v
 | `test_api.py` | 20 | All endpoints, CORS, 422/500/502/503 error handling |
 | `test_chain.py` | 13 | Fallback, no-context guard, invalid key, all-fail |
 | `test_downloader.py` | 12 | RFB share discovery, URL building, zip/JSON validation, zip-slip |
-| `test_retrieval_modes.py` | 10 | Vector, trigram and hybrid score, plus synthetic recall@5 and MRR |
+| `test_retrieval_modes.py` | 9 | Search modes, SQL ranking, exact CNPJ filters, recall and reciprocal rank |
 
 No database or API key required to run tests. The embedding tests download the model once and are skipped when it is not available.
 
@@ -227,7 +233,7 @@ Indexes: `ivfflat (embedding vector_cosine_ops)` for `ORDER BY embedding <=> que
 
 **Why local embeddings?** I kept `paraphrase-multilingual-MiniLM-L12-v2` because it runs on CPU, costs $0, and produces 384-dim vectors. The English-only `all-MiniLM-L6-v2` scored 0.34 on a query as direct as "Nu Pagamentos", so Portuguese needs a multilingual model.
 
-**Why hybrid search?** I add three lexical signals to the cosine: word similarity on the legal name and on `metadata.nome_fantasia`, in both directions, so a long question can still match a short name; word similarity of the query against the chunk text; and a prefix bonus when the legal name starts with the term. I use `word_similarity` instead of whole-string `similarity`. Vector mode orders by cosine distance so the ivfflat index can apply. Hybrid keeps a nearest-vector pool with that same order and a lexical pool, then re-ranks the union with the shared weights. Those weights are the same function the synthetic key uses. I have not measured this on the company index.
+**Why hybrid search?** I add three lexical signals to the cosine: word similarity on the legal name and on `metadata.nome_fantasia`, in both directions, so a long question can still match a short name; word similarity of the query against the chunk text; and a prefix bonus when the legal name starts with the term. I use `word_similarity` instead of whole-string `similarity`. Vector mode orders by cosine distance so the ivfflat index can apply. Hybrid keeps a nearest-vector pool with that same order and a lexical pool, then re-ranks the union with the shared weights. See the [CVM benchmark results](#measured-results-on-the-cvm-sample) for the measured effect on retrieval.
 
 **Why separate embed text from display text?** I give every chunk the same template, and that boilerplate dominated the vector: short queries landed far from every document. The embedded text carries only the discriminating content ("Nu Pagamentos S.A. - instituicao de pagamento, Open Finance, segmento S1/S2"), while the readable template is what the API returns.
 

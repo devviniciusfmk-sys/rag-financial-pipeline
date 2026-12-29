@@ -1,23 +1,16 @@
-"""Modos de busca e medidas do gabarito sintetico. Sem banco e sem modelo."""
+"""Modos de busca e métricas de recuperação. Sem banco e sem modelo."""
 
 from __future__ import annotations
-
-import json
-from pathlib import Path
 
 import pytest
 
 from embeddings.store import build_search_query
 from retrieval.metrics import (
     combined_score,
-    compare_gabarito,
     recall_at_k,
     reciprocal_rank,
     retrieval_weights,
 )
-
-ROOT = Path(__file__).resolve().parents[1]
-
 
 def test_pesos_dos_tres_modos() -> None:
     assert retrieval_weights("vector", has_term=True) == (1.0, 0.0, 0.0, 0.0)
@@ -111,24 +104,6 @@ def test_sql_trigrama_nao_consulta_o_vetor() -> None:
     assert params[0] == "Alfa"
     assert params[6] == "SP"
     assert 0.4 in params and 0.6 in params
-
-
-def test_gabarito_sintetico_separa_os_modos() -> None:
-    gabarito = json.loads((ROOT / "eval" / "gabarito.json").read_text(encoding="utf-8"))
-    report = compare_gabarito(gabarito)
-    by_id = {item["id"]: item["modes"] for item in report["detail"]}
-
-    assert by_id["nome"]["vector"]["recall_at_k"] == 0.0
-    assert by_id["nome"]["trigram"]["recall_at_k"] == 1.0
-    assert by_id["sentido"]["vector"]["mrr"] == 1.0
-    assert by_id["sentido"]["trigram"]["recall_at_k"] == 0.0
-    assert by_id["ambos"]["hybrid"]["mrr"] == 1.0
-    assert by_id["parcial"]["vector"]["recall_at_k"] == 0.5
-    assert by_id["parcial"]["hybrid"]["recall_at_k"] == 1.0
-    assert report["kind"] == "sintetico"
-    for mode in ("vector", "trigram", "hybrid"):
-        assert 0.0 <= report["means"][mode]["recall_at_k"] <= 1.0
-        assert 0.0 <= report["means"][mode]["mrr"] <= 1.0
 
 
 class _Loja:

@@ -1,12 +1,8 @@
-"""Medidas de busca e a nota combinada dos tres modos.
-
-Nao abre banco, nao baixa modelo e nao chama um servico. A mesma conta
-alimenta o SQL em `embeddings.store` e o gabarito sintetico.
-"""
+"""Pesos dos modos de busca e métricas de recuperação."""
 
 from __future__ import annotations
 
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Iterable, Sequence
 
 MODES = ("vector", "trigram", "hybrid")
 
@@ -70,83 +66,3 @@ def reciprocal_rank(relevant: Iterable[str], ranked: Sequence[str]) -> float:
         if item in truth:
             return 1.0 / index
     return 0.0
-
-
-def rank_ids(candidates: Sequence[Mapping[str, Any]], weights: Sequence[float]) -> list[str]:
-    """Ordena por nota decrescente e, no empate, pelo id crescente."""
-    scored = [
-        (
-            combined_score(
-                row.get("vector_score", 0.0),
-                row.get("name_score", 0.0),
-                row.get("text_score", 0.0),
-                row.get("prefix_hit", 0),
-                weights,
-            ),
-            str(row["id"]),
-        )
-        for row in candidates
-    ]
-    scored.sort(key=lambda item: (-item[0], item[1]))
-    return [item_id for _, item_id in scored]
-
-
-def compare_gabarito(gabarito: Mapping[str, Any]) -> dict[str, Any]:
-    """Calcula recall@k e MRR de cada modo sobre um gabarito ja pontuado.
-
-    Os candidatos trazem as quatro notas prontas. Isto mede a formula, nao o
-    indice de empresas.
-    """
-    k = int(gabarito.get("k", 5))
-    raw_weights = gabarito.get("weights") or {}
-    name_weight = float(raw_weights.get("name", 0.4))
-    text_weight = float(raw_weights.get("text", 0.6))
-    prefix_weight = float(raw_weights.get("prefix", 0.4))
-    questions_out: list[dict[str, Any]] = []
-    totals = {mode: {"recall_at_k": 0.0, "mrr": 0.0} for mode in MODES}
-
-    for question in gabarito["questions"]:
-        relevant = [str(item) for item in question["relevant_ids"]]
-        candidates = question["candidates"]
-        measured: dict[str, Any] = {}
-        for mode in MODES:
-            weights = retrieval_weights(
-                mode,
-                has_term=True,
-                name_weight=name_weight,
-                text_weight=text_weight,
-                prefix_weight=prefix_weight,
-            )
-            ranked = rank_ids(candidates, weights)
-            recall = recall_at_k(relevant, ranked, k)
-            mrr = reciprocal_rank(relevant, ranked)
-            totals[mode]["recall_at_k"] += recall
-            totals[mode]["mrr"] += mrr
-            measured[mode] = {
-                "recall_at_k": recall,
-                "mrr": mrr,
-                "ranked_ids": ranked,
-            }
-        questions_out.append(
-            {
-                "id": question["id"],
-                "relevant_ids": relevant,
-                "modes": measured,
-            }
-        )
-
-    count = len(questions_out)
-    means = {
-        mode: {
-            "recall_at_k": (totals[mode]["recall_at_k"] / count) if count else 0.0,
-            "mrr": (totals[mode]["mrr"] / count) if count else 0.0,
-        }
-        for mode in MODES
-    }
-    return {
-        "kind": gabarito.get("kind", "sintetico"),
-        "k": k,
-        "questions": len(questions_out),
-        "means": means,
-        "detail": questions_out,
-    }
