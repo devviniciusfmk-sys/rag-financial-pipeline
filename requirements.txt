@@ -1,20 +1,21 @@
-langchain==0.2.16
-langchain-community==0.2.16
-langchain-openai==0.1.23
-openai==1.45.0
-# openai 1.45 passa proxies= ao httpx, argumento removido no httpx 0.28+
-httpx==0.27.2
-sentence-transformers==3.1.1
-pgvector==0.3.2
-# 2.9.9 nao publica wheel cp313; 2.9.13 publica
+langchain==1.7.1
+langchain-community==0.4.2
+langchain-openai==1.8.11
+openai==3.76.1
+httpx==0.29.0
+# Linux x86_64 uses the CPU wheel from the official PyTorch listing.
+--find-links https://download.pytorch.org/whl/cpu/torch/
+torch==2.16.0+cpu ; sys_platform == "linux" and platform_machine == "x86_64"
+sentence-transformers==6.3.0
+pgvector==0.5.1
 psycopg2-binary==2.9.13
-fastapi==0.115.0
-uvicorn[standard]==0.30.6
-pydantic==2.9.2
-pydantic-settings==2.5.2
-pandas==2.2.3
-requests==2.32.3
-python-dotenv==1.0.1
-tenacity==8.5.0
-rich==13.8.1
-tqdm==4.66.5
+fastapi==0.170.2
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+pandas==3.1.2
+requests==2.34.2
+python-dotenv==1.2.5
+tenacity==9.2.1
+rich==15.0.0
+tqdm==4.70.2

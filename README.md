@@ -5,7 +5,7 @@ I combined vector search with name matching because a short company name can get
 > I answer questions about Brazilian companies and banks from public government data. The pipeline ingests that data, builds local multilingual embeddings in pgvector, searches with vectors and names, and exposes a FastAPI endpoint that answers with an LLM.
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=flat-square&logo=fastapi&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.170-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![pgvector](https://img.shields.io/badge/pgvector-PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![OpenRouter](https://img.shields.io/badge/OpenRouter-multi--model-000000?style=flat-square)
 [![CI](https://github.com/devviniciusfmk-sys/rag-financial-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/devviniciusfmk-sys/rag-financial-pipeline/actions/workflows/ci.yml)
@@ -76,6 +76,8 @@ from Receita Federal, CVM and Bacen Open Finance.
 
 ## Quick Start
 
+The Docker image uses the Linux x86_64 CPU lock for Python 3.11. The app profile and the example environment both default to `paraphrase-multilingual-MiniLM-L12-v2`.
+
 ```bash
 git clone https://github.com/devviniciusfmk-sys/rag-financial-pipeline
 cd rag-financial-pipeline
@@ -90,6 +92,10 @@ docker compose up -d
 docker compose ps    # wait for "healthy"
 ```
 
+### CPU dependency lock
+
+The Linux lock records the packages installed in the Python 3.11 CPU environment. This is why it pins `filelock==4.6.1` and `markupsafe==3.0.3`, both older than in the previous lock. Other platforms should install `requirements.txt`. The lock header includes a command to regenerate it. It needs [uv](https://docs.astral.sh/uv/) and may change versions.
+
 ## Build the index
 
 Receita Federal here is slice 0 of two ZIPs, Empresas and Estabelecimentos. CVM is a CSV and Bacen Open Finance is JSON. This step does not download the other Receita slices.
@@ -103,6 +109,21 @@ python -m scripts.build_index --limit 20000
 # Remove the limit. Reuse valid local files and download missing or invalid ones.
 python -m scripts.build_index --limit 0
 ```
+
+### Upgrading an existing Compose index
+
+This applies if you indexed inside the `api` container with the old Compose default, `all-MiniLM-L6-v2`. Both models produce 384-dimensional vectors, so the database accepts a mixture even though their similarity scores are unreliable. Stop the API, rebuild every embedding in the same database, then start it with the new model:
+
+```bash
+docker compose --profile app stop api
+EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2 docker compose --profile app run --rm --build api \
+  python -m scripts.build_index --reset --limit 20000
+EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2 docker compose --profile app up -d
+```
+
+`--reset` empties the table before indexing, so keep the API stopped until the rebuild finishes. Use the same sources and row limit as your original run (`--full` if you indexed everything).
+
+To keep the current index and the old model instead, start the API with `EMBEDDING_MODEL=all-MiniLM-L6-v2 docker compose --profile app up -d --build`, or set that variable in `.env`.
 
 ## Run the API
 

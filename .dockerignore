@@ -1,0 +1,32 @@
+# Local configuration and credentials. Only ship the root example.
+**/.env*
+**/*.env
+**/*.env.*
+!/.env.example
+**/.ssh
+**/.aws
+**/.gnupg
+**/.netrc
+**/.pypirc
+**/.git-credentials
+**/secrets
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+
+# Repository history, local environments and caches.
+**/.git
+**/.venv
+**/venv
+**/.cache
+**/.pytest_cache
+**/__pycache__
+**/*.py[cod]
+**/*.log
+
+# Runtime data is mounted by Compose. Keep the tracked placeholders.
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep

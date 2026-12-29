@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import httpx
+import httpx2
 import openai
 import pytest
 
@@ -87,7 +87,8 @@ def test_cai_para_o_fallback_quando_primario_falha() -> None:
     def fake_call(model: str, messages: list[dict[str, str]]) -> str:
         tentativas.append(model)
         if model == chain.model:
-            raise openai.APIConnectionError(request=None)
+            request = httpx2.Request("POST", "https://example.test/chat/completions")
+            raise openai.APIConnectionError(request=request)
         return "Resposta do secundario."
 
     chain._call_model = fake_call
@@ -126,8 +127,8 @@ def test_chave_invalida_nao_tenta_o_fallback() -> None:
 
     def fake_call(model: str, messages: list[dict[str, str]]) -> str:
         tentativas.append(model)
-        resposta = httpx.Response(
-            401, request=httpx.Request("POST", "https://openrouter.ai/api/v1/x")
+        resposta = httpx2.Response(
+            401, request=httpx2.Request("POST", "https://openrouter.ai/api/v1/x")
         )
         raise openai.AuthenticationError("chave invalida", response=resposta, body=None)
 
