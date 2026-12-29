@@ -75,6 +75,8 @@ from Receita Federal, CVM and Bacen Open Finance.
 
 ## Quick Start
 
+The Docker image uses the Linux x86_64 CPU lock for Python 3.11. The app profile and the example environment both default to `paraphrase-multilingual-MiniLM-L12-v2`.
+
 ```bash
 git clone https://github.com/devviniciusfmk-sys/rag-financial-pipeline
 cd rag-financial-pipeline

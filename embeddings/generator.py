@@ -1,4 +1,4 @@
-"""Geracao local de embeddings com sentence-transformers (all-MiniLM-L6-v2)."""
+"""Geracao local de embeddings com sentence-transformers (paraphrase-multilingual-MiniLM-L12-v2)."""
 
 from __future__ import annotations
 

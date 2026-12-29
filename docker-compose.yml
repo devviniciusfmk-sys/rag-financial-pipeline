@@ -68,7 +68,7 @@ services:
       OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
       LLM_MODEL: ${LLM_MODEL:-nvidia/nemotron-3-ultra:free}
       FALLBACK_MODEL: ${FALLBACK_MODEL:-meta-llama/llama-3.3-70b:free}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-all-MiniLM-L6-v2}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-paraphrase-multilingual-MiniLM-L12-v2}
       API_HOST: 0.0.0.0
       API_PORT: 8000
       DEBUG: ${DEBUG:-true}

@@ -1,6 +1,6 @@
 """Testes de `embeddings.generator` e do SQL de `embeddings.store`.
 
-O teste com o modelo real e pulado automaticamente quando o all-MiniLM-L6-v2
+O teste com o modelo real e pulado automaticamente quando o paraphrase-multilingual-MiniLM-L12-v2
 nao esta em cache local nem pode ser baixado (ex.: CI sem rede).
 """
 

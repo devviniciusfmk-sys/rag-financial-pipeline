@@ -3,6 +3,9 @@ langchain-community==0.4.2
 langchain-openai==1.8.11
 openai==3.76.1
 httpx==0.29.0
+# Linux x86_64 uses the CPU wheel from the official PyTorch listing.
+--find-links https://download.pytorch.org/whl/cpu/torch/
+torch==2.16.0+cpu ; sys_platform == "linux" and platform_machine == "x86_64"
 sentence-transformers==6.3.0
 pgvector==0.5.1
 psycopg2-binary==2.9.13
