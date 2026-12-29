@@ -91,7 +91,13 @@ docker compose up -d
 docker compose ps    # wait for "healthy"
 ```
 
+### CPU dependency lock
+
+The Linux lock records the packages installed in the Python 3.11 CPU environment. This is why it pins `filelock==4.6.1` and `markupsafe==3.0.3`, both older than in the previous lock. Other platforms should install `requirements.txt`. The lock header includes the command for resolving the Linux dependencies again.
+
 ## Build the index
+
+**Upgrading an existing Compose index.** If you indexed with the previous default, `all-MiniLM-L6-v2`, regenerate every stored embedding before serving queries with the new model. Both models produce 384-dimensional vectors, so the database accepts a mixture even though their similarity scores are unreliable. Keep the existing API and index on the old model during migration. Point the indexer at a fresh database, set `EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2`, and rebuild from the same sources and row limits. Switch the API to the new database and model together once indexing completes.
 
 ```bash
 # Demo mode — downloads slice 0 of each source (~1.5GB), indexes 20k companies
