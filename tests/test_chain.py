@@ -190,13 +190,26 @@ def test_ask_monta_sources_e_metricas() -> None:
 
 
 def test_health_reporta_configuracao() -> None:
-    chain = make_chain()
+    chain = RAGChain(
+        searcher=FakeSearcher([DOCUMENTO]),
+        api_key="sk-test",
+        base_url="https://openrouter.ai/api/v1",
+    )
     saude = chain.health()
 
     assert saude["model"] == chain.model
     assert saude["fallback_model"] == chain.fallback_model
     assert saude["api_key_configured"] is True
-    assert saude["base_url"].startswith("https://")
+    assert saude["base_url"] == "https://openrouter.ai/api/v1"
+
+
+def test_health_preserva_base_url_http() -> None:
+    chain = RAGChain(
+        searcher=FakeSearcher([]),
+        api_key="sk-test",
+        base_url="http://proxy.local/v1",
+    )
+    assert chain.health()["base_url"] == "http://proxy.local/v1"
 
 
 def test_health_detecta_chave_placeholder() -> None:

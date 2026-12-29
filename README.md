@@ -1,10 +1,11 @@
 # RAG Financial Pipeline
 
-> Ask questions about Brazilian companies and banks, using public government data. It covers ingestion, local multilingual embeddings in pgvector, hybrid search and a FastAPI endpoint that answers with an LLM.
+I combined vector search with name matching because a short company name can get lost in a long question.
+
+> I answer questions about Brazilian companies and banks from public government data. The pipeline ingests that data, builds local multilingual embeddings in pgvector, searches with vectors and names, and exposes a FastAPI endpoint that answers with an LLM.
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=flat-square&logo=fastapi&logoColor=white)
-![LangChain](https://img.shields.io/badge/LangChain-0.2-1C3C3C?style=flat-square&logo=langchain&logoColor=white)
 ![pgvector](https://img.shields.io/badge/pgvector-PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![OpenRouter](https://img.shields.io/badge/OpenRouter-multi--model-000000?style=flat-square)
 [![CI](https://github.com/devviniciusfmk-sys/rag-financial-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/devviniciusfmk-sys/rag-financial-pipeline/actions/workflows/ci.yml)
@@ -12,7 +13,7 @@
 
 ## What it does
 
-Ingests data from **3 Brazilian government sources**, generates local embeddings, stores them in pgvector, and exposes a FastAPI that answers natural language questions about companies, banks, and financial institutions.
+I ingest public data from **3 Brazilian government sources**, generate local embeddings, store them in pgvector, and expose a FastAPI that answers natural language questions about companies, banks, and financial institutions.
 
 ```
 POST /ask → "Which banks participate in Open Finance?"
@@ -39,11 +40,11 @@ POST /ask → "Which banks participate in Open Finance?"
                          │
                          ▼
               embeddings/store.py
-              (pgvector · ivfflat cosine index · idempotent upsert)
+              (pgvector · ivfflat on cosine distance · idempotent upsert)
                          │
                          ▼
               retrieval/search.py
-              (hybrid: cosine + trigram on name/text + prefix bonus)
+              (hybrid: distance pool + lexical pool, then shared weights)
                          │
                          ▼
               pipeline/chain.py
@@ -70,8 +71,8 @@ from Receita Federal, CVM and Bacen Open Finance.
 |---|---|---|
 | Receita Federal — Empresas | 50M+ CNPJs, company name, size, share capital | ~10GB full |
 | Receita Federal — Estabelecimentos | State (UF), CNAE and registration status | ~15GB full |
-| CVM | Listed companies, balance sheets, income statements | ~2GB |
-| Bacen Open Finance | Banks and fintechs in the Open Finance ecosystem | ~5MB |
+| CVM | Registry of listed companies (companhias abertas), as a CSV | one file |
+| Bacen Open Finance | Banks and fintechs in the Open Finance ecosystem, as JSON | ~5MB |
 
 ## Quick Start
 
@@ -91,11 +92,15 @@ docker compose ps    # wait for "healthy"
 
 ## Build the index
 
+Receita Federal here is slice 0 of two ZIPs, Empresas and Estabelecimentos. CVM is a CSV and Bacen Open Finance is JSON. This step does not download the other Receita slices.
+
 ```bash
-# Demo mode — downloads slice 0 of each source (~1.5GB), indexes 20k companies
+# Keep up to 20,000 Receita companies and read up to 20,000 CVM rows.
+# Matching Receita records may require scanning both ZIPs in full.
+# The Open Finance JSON is always read in full.
 python -m scripts.build_index --limit 20000
 
-# Full mode — all sources, millions of records
+# Remove the limit. Reuse valid local files and download missing or invalid ones.
 python -m scripts.build_index --limit 0
 ```
 
@@ -112,14 +117,14 @@ uvicorn api.main:app --reload --port 8000
 |---|---|---|
 | `GET` | `/health` | DB, model and LLM status |
 | `POST` | `/ask` | Natural language question over company data |
-| `GET` | `/search?q=nubank&limit=5` | Semantic search by company name or description |
+| `GET` | `/search?q=instituicao%20de%20pagamento&limit=5` | Search words from the legal name or the chunk text |
 | `GET` | `/companies?uf=RS&porte=01` | Filter companies by state, size, CNAE |
 | `GET` | `/stats` | Total records by source, last ingestion time |
 
 ```bash
 curl -s localhost:8000/stats
 
-curl -s "localhost:8000/search?q=nubank&limit=5"
+curl -s "localhost:8000/search?q=instituicao%20de%20pagamento&limit=5"
 
 curl -s localhost:8000/ask \
   -H "Content-Type: application/json" \
@@ -138,44 +143,40 @@ Fallback model (google/gemma-4-31b-it:free)
 RuntimeError with full context preserved
 ```
 
-Response includes `model_used` and `fallback_used` fields for observability.
+The response includes `model` and `fallback_used`.
+
+I can match a trade name only if it was indexed. Search uses the legal name, the chunk text, and `metadata.nome_fantasia` when that field is already stored. Open Finance `CustomerFriendlyName` is kept for a future ingest, and that ingest was not run.
 
 ## Retrieval comparison
 
-Three modes share one score: `vector` (cosine only), `trigram` (company name, chunk text and exact prefix) and `hybrid` (all four). The default stays hybrid.
+Three modes share one score: `vector` (cosine only), `trigram` (company name, stored trade name, chunk text and exact prefix) and `hybrid` (all four). The default stays hybrid.
 
 ```bash
 python -m scripts.compare_retrieval
 ```
 
-That command ranks the synthetic answer key in `eval/gabarito.json`. It does not query PostgreSQL and does not load an embedding model. Recall@5 and MRR on the company index are not measured yet.
+That command ranks the synthetic answer key in `eval/gabarito.json`. It does not query PostgreSQL and does not load an embedding model. Figures from the synthetic key are not a result on company data, so they are not listed here.
 
-Measured on that synthetic key (4 questions), on 2026-12-29:
-
-| Mode | Recall@5 | MRR |
-|---|---:|---:|
-| vector | 0.6250 | 0.7812 |
-| trigram | 0.6250 | 0.7812 |
-| hybrid | 1.0000 | 0.8750 |
-
-The averages match. The rankings do not: vector misses the name question, trigram misses the meaning question, and hybrid keeps both relevant rows in the mixed question.
+Company index, recall@5: not measured.
+Company index, MRR: not measured.
 
 ## Test Suite
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                          # 115 before the mode tests; test_retrieval_modes.py adds 7. The full suite was not re-run.
+pytest
 pytest tests/test_cleaner.py -v
 ```
 
 | File | Tests | Covers |
 |---|---|---|
-| `test_cleaner.py` | 56 | CNPJ check digit, capital parsing, chunking, Estabelecimentos join, round-trip |
+| `test_cleaner.py` | 57 | CNPJ check digit, capital parsing, chunking, Estabelecimentos join, round-trip |
 | `test_embeddings.py` | 15 | Shape (n,384), float32, normalized, batch processing |
+| `test_embedding_model_default.py` | 11 | The report follows the same model rules as the app settings |
 | `test_api.py` | 20 | All endpoints, CORS, 422/500/502/503 error handling |
-| `test_chain.py` | 12 | Fallback, no-context guard, invalid key, all-fail |
+| `test_chain.py` | 13 | Fallback, no-context guard, invalid key, all-fail |
 | `test_downloader.py` | 12 | RFB share discovery, URL building, zip/JSON validation, zip-slip |
-| `test_retrieval_modes.py` | 7 | Vector, trigram and hybrid score, plus synthetic recall@5 and MRR |
+| `test_retrieval_modes.py` | 10 | Vector, trigram and hybrid score, plus synthetic recall@5 and MRR |
 
 No database or API key required to run tests. The embedding tests download the model once and are skipped when it is not available.
 
@@ -189,27 +190,29 @@ Table `company_embeddings`:
 | `cnpj` | VARCHAR(14) | normalized, no punctuation |
 | `text_chunk` | TEXT | human-readable company description |
 | `embedding` | vector(384) | paraphrase-multilingual-MiniLM-L12-v2 |
-| `metadata` | JSONB | source, uf, cnae, porte, situacao |
+| `metadata` | JSONB | source, uf, cnae, porte, situacao, and nome_fantasia when the source stored a trade name |
 | `created_at` | TIMESTAMPTZ | |
 
-Indexes: `ivfflat (embedding vector_cosine_ops)`, GIN on `metadata`, unique on `(cnpj, md5(text_chunk))` — making ingestion fully idempotent.
+Indexes: `ivfflat (embedding vector_cosine_ops)` for `ORDER BY embedding <=> query`, GIN on `metadata`, unique on `(cnpj, md5(text_chunk))`. Vector mode and the hybrid vector pool use that distance order. The summed score only re-ranks the union of that pool and a lexical pool. This path was not run on the company index. The unique key keeps ingestion idempotent.
 
 ## Key Engineering Decisions
 
-**Why local embeddings?** `paraphrase-multilingual-MiniLM-L12-v2` runs on CPU, costs $0, and produces 384-dim vectors. The English-only `all-MiniLM-L6-v2` was tried first and scored 0.34 on a query as direct as "Nu Pagamentos" — Portuguese needs a multilingual model.
+**Why local embeddings?** I kept `paraphrase-multilingual-MiniLM-L12-v2` because it runs on CPU, costs $0, and produces 384-dim vectors. The English-only `all-MiniLM-L6-v2` scored 0.34 on a query as direct as "Nu Pagamentos", so Portuguese needs a multilingual model.
 
-**Why hybrid search?** Vector search alone missed exact company names ("Itau Unibanco" returned nothing). Three lexical signals are added to the cosine score: `word_similarity` on the company name, `word_similarity` on the chunk text (catches literal terms like "Open Finance" that live in the text but not in the name), and a prefix bonus. `word_similarity` rather than `similarity`: the latter compares whole strings, scoring "Nu Pagamentos" against "Nu Pagamentos S.A. - Instituicao De Pagamento" at 0.412 — tied with the unrelated "Pagamentos Limitados Ltda" (0.407). Every component is returned per hit.
+**Why hybrid search?** I add three lexical signals to the cosine: word similarity on the legal name and on `metadata.nome_fantasia`, in both directions, so a long question can still match a short name; word similarity of the query against the chunk text; and a prefix bonus when the legal name starts with the term. I use `word_similarity` instead of whole-string `similarity`. Vector mode orders by cosine distance so the ivfflat index can apply. Hybrid keeps a nearest-vector pool with that same order and a lexical pool, then re-ranks the union with the shared weights. Those weights are the same function the synthetic key uses. I have not measured this on the company index.
 
-**Why separate embed text from display text?** Every chunk shares the same template, and that boilerplate dominated the vector: short queries landed far from every document. The embedded text carries only the discriminating content ("Nu Pagamentos S.A. - instituicao de pagamento, Open Finance, segmento S1/S2"), while the readable template is what the API returns.
+**Why separate embed text from display text?** I give every chunk the same template, and that boilerplate dominated the vector: short queries landed far from every document. The embedded text carries only the discriminating content ("Nu Pagamentos S.A. - instituicao de pagamento, Open Finance, segmento S1/S2"), while the readable template is what the API returns.
 
-**Why pgvector over FAISS?** Persistent storage, SQL filters and idempotent upserts.
+**Why pgvector over FAISS?** I wanted persistent storage, SQL filters and idempotent upserts.
 
-**Why OpenRouter?** Single API key, 100+ models, automatic failover between providers. The pipeline stays model-agnostic.
+**Why OpenRouter?** I use one API key for many models, with failover between providers. The pipeline stays model-agnostic.
 
-**Why idempotent upsert?** Re-running the ingestion never creates duplicates. The `md5(text_chunk)` unique constraint makes the index rebuild-safe.
+**Why idempotent upsert?** I can re-run ingestion without creating duplicates. The `md5(text_chunk)` unique constraint makes the index rebuild-safe.
 
 ## Author
 
-**Vinicius Fernandes** — Senior AI Engineer
+**Vinicius Fernandes**, Senior AI Engineer
+
+vinicius@ambern.dev
 
 [LinkedIn](https://www.linkedin.com/in/viniciusfmk36) · [GitHub](https://github.com/devviniciusfmk-sys)

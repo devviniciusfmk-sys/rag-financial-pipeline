@@ -129,7 +129,7 @@ def test_ddl_cria_indice_trigrama_para_nomes() -> None:
 
 
 def test_build_search_query_ordem_dos_placeholders() -> None:
-    """13 placeholders em 4 sinais: trocar dois corrompe o ranking em silencio."""
+    """Trocar dois placeholders corrompe o ranking em silencio."""
     from embeddings.store import build_search_query
 
     sql, params = build_search_query(
@@ -140,19 +140,20 @@ def test_build_search_query_ordem_dos_placeholders() -> None:
         top_k=5,
     )
 
-    assert sql.count("%s") == len(params) == 13
-    # SELECT: vetor, nome, texto, prefixo
-    assert params[:4] == ["[0.1,0.2]", "Nu Pagamentos", "Nu Pagamentos", "Nu Pagamentos%"]
-    # WHERE: uf normalizada
-    assert params[4] == "SP"
-    # ORDER BY: vetor, (peso,nome), (peso,texto), (peso,prefixo), limite
-    assert params[5:] == [
-        "[0.1,0.2]",
-        0.4, "Nu Pagamentos",
-        0.6, "Nu Pagamentos",
+    assert sql.count("%s") == len(params)
+    termo = "Nu Pagamentos"
+    select = ["[0.1,0.2]", termo, termo, termo, termo, termo, "Nu Pagamentos%"]
+    assert params[:7] == select
+    assert params[7] == "SP"
+    assert params[8:10] == ["[0.1,0.2]", 100]
+    assert params[10:17] == select
+    assert params[17] == "SP"
+    assert params[18:27] == [
+        0.4, termo, termo, termo, termo,
+        0.6, termo,
         0.4, "Nu Pagamentos%",
-        5,
     ]
+    assert params[27:] == [100, 1.0, 0.4, 0.6, 0.4, 5]
 
 
 def test_build_search_query_sem_texto_zera_os_pesos_lexicais() -> None:
@@ -182,10 +183,14 @@ def test_build_search_query_usa_os_quatro_sinais() -> None:
     )
     assert "embedding <=>" in sql
     assert "word_similarity(%s, COALESCE(metadata->>'razao_social', ''))" in sql
+    assert "word_similarity(COALESCE(metadata->>'razao_social', ''), %s)" in sql
+    assert "metadata->>'nome_fantasia'" in sql
     assert "word_similarity(%s, text_chunk)" in sql
     assert "ILIKE %s)::int" in sql
-    # similarity() inteira empatava nome longo com lixo; tem que ser word_similarity
-    assert "similarity(COALESCE" not in sql
+    # similarity() inteira empatava nome longo com lixo; tem que ser word_similarity.
+    # word_similarity contem o texto "similarity(", entao a recusa olha o que sobra.
+    puro = sql.replace("word_similarity", "")
+    assert "similarity(" not in puro
 
 
 def test_build_search_query_aplica_filtros_estruturados() -> None:
@@ -200,4 +205,5 @@ def test_build_search_query_aplica_filtros_estruturados() -> None:
     )
     assert "metadata->>'uf' = %s" in sql
     assert "metadata->>'source' = %s" in sql
-    assert params[4:8] == ["RS", "01", "01", "bacen"]
+    assert "ORDER BY embedding <=> %s::vector" in sql
+    assert params[7:11] == ["RS", "01", "01", "bacen"]

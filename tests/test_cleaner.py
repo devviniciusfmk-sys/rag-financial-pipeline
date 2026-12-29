@@ -364,6 +364,29 @@ def test_embed_text_descarta_boilerplate_e_campos_vazios() -> None:
         assert ausente not in texto
 
 
+def test_bacen_guarda_nome_amigavel_para_a_proxima_ingestao(tmp_path) -> None:
+    from ingestion.cleaner import dataframe_to_chunks, load_bacen
+
+    payload = [
+        {
+            "OrganisationName": "Companhia Exemplar S.A.",
+            "CustomerFriendlyName": "Exemplo Facil",
+            "RegistrationNumber": "11222333000181",
+            "Status": "Active",
+            "City": "Recife",
+            "Size": "S4",
+        }
+    ]
+    path = tmp_path / "participants.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    frame = load_bacen(path)
+    assert frame.iloc[0]["nome_fantasia"] == "Exemplo Facil"
+    chunk = dataframe_to_chunks(frame)[0]
+    assert chunk.metadata["nome_fantasia"] == "Exemplo Facil"
+    assert "Exemplo Facil" in chunk.embed_text
+    assert "Nome fantasia: Exemplo Facil" in chunk.text
+
+
 def test_embed_text_sem_extras_e_so_o_nome() -> None:
     from ingestion.cleaner import build_embed_text
 
