@@ -227,7 +227,7 @@ Table `company_embeddings`:
 | `metadata` | JSONB | source, uf, cnae, porte, situacao, and nome_fantasia when the source stored a trade name |
 | `created_at` | TIMESTAMPTZ | |
 
-Indexes: `ivfflat (embedding vector_cosine_ops)` for `ORDER BY embedding <=> query`, GIN on `metadata`, unique on `(cnpj, md5(text_chunk))`. Vector mode and the hybrid vector pool use that distance order. The summed score only re-ranks the union of that pool and a lexical pool. This path was not run on the company index. The unique key keeps ingestion idempotent.
+Indexes: `ivfflat (embedding vector_cosine_ops)` for `ORDER BY embedding <=> query`, GIN on `metadata`, unique on `(cnpj, md5(text_chunk))`. Vector mode and the hybrid vector pool use that distance order. The summed score only re-ranks the union of that pool and a lexical pool. The unique key keeps ingestion idempotent.
 
 ## Key Engineering Decisions
 
