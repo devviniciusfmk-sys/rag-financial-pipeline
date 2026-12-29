@@ -17,7 +17,10 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install -r requirements.lock.txt -r requirements-dev.txt
+        run: |
+          pip install --no-index --find-links https://download.pytorch.org/whl/cpu/torch/ \
+            --only-binary=:all: --no-deps "$(grep '^torch==' requirements.lock.txt)"
+          pip install -r requirements.lock.txt -r requirements-dev.txt
 
       - name: Run tests
         run: pytest -q
