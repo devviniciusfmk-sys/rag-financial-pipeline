@@ -1,0 +1,48 @@
+name: CVM search benchmark
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      OPENROUTER_API_KEY: ""
+      OPENROUTER_BASE_URL: http://127.0.0.1:1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build the CPU API and start pgvector
+        run: |
+          docker compose --profile app build api
+          docker compose up -d --wait --wait-timeout 180 postgres
+
+      - name: Index the fixed CVM snapshot
+        run: |
+          iconv -f UTF-8 -t ISO-8859-1 benchmarks/cvm/companies.csv > data/raw/cad_cia_aberta.csv
+          docker compose --profile app run --rm --no-deps api \
+            python -m scripts.build_index --only cvm --skip-download --full
+
+      - name: Start the API and measure retrieval over HTTP
+        run: |
+          docker compose --profile app up -d --wait --wait-timeout 240 api
+          python3 -m scripts.measure_search --commit "$(git rev-parse HEAD)" --output "$RUNNER_TEMP/search-report"
+          cat "$RUNNER_TEMP/search-report/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish measured rankings and scores
+        uses: actions/upload-artifact@v4
+        with:
+          name: cvm-search-metrics
+          path: ${{ runner.temp }}/search-report
+          if-no-files-found: error
+
+      - name: Show service diagnostics on failure
+        if: failure()
+        run: docker compose --profile app logs --tail 80 postgres api

@@ -8,10 +8,38 @@ from typing import Any
 from config import setup_logging
 from embeddings.generator import EmbeddingGenerator, get_embedding_generator
 from embeddings.store import VectorStore, get_vector_store
+from retrieval.metrics import MODES
 
 logger = setup_logging()
 
 CNPJ_PATTERN = re.compile(r"\d{2}[.\s]?\d{3}[.\s]?\d{3}[/\s]?\d{4}[-\s]?\d{2}|\b\d{14}\b")
+
+
+def _query_has_cnpj(query: str) -> bool:
+    match = CNPJ_PATTERN.search(query)
+    if not match:
+        return False
+    return len(re.sub(r"\D", "", match.group(0))) == 14
+
+
+def _matches_structured_filters(
+    metadata: dict[str, Any] | None,
+    *,
+    uf: str | None,
+    porte: str | None,
+    source: str | None,
+) -> bool:
+    """Mesmos filtros da busca semantica: uf, porte ou porte_cod, fonte."""
+    meta = metadata or {}
+    if uf and str(meta.get("uf") or "").upper() != str(uf).upper():
+        return False
+    if porte:
+        wanted = str(porte)
+        if str(meta.get("porte_cod") or "") != wanted and str(meta.get("porte") or "") != wanted:
+            return False
+    if source and str(meta.get("source") or "") != str(source):
+        return False
+    return True
 
 
 class SemanticSearch:
@@ -34,12 +62,14 @@ class SemanticSearch:
         porte: str | None = None,
         source: str | None = None,
         min_score: float = -1.0,
+        mode: str = "hybrid",
     ) -> list[dict[str, Any]]:
-        """Retorna os `top_k` chunks mais similares a `query`.
+        """Retorna os `top_k` chunks de `query` no modo pedido.
 
-        Busca hibrida: o texto da consulta vai tambem para o casamento por
-        trigrama na razao social, o que resolve nomes proprios que o vetor
-        sozinho erra. `min_score=-1.0` nunca devolve lista vazia por corte.
+        `hybrid` soma cosseno e trigrama. `vector` usa so o cosseno. `trigram`
+        usa nome, texto e prefixo, sem carregar o modelo. `min_score=-1.0`
+        nunca devolve lista vazia por corte do vetor. No trigrama esse corte
+        nao se aplica.
 
         Cada item: cnpj, razao_social, score, text_chunk, uf, porte, situacao,
         cnae, capital_social, source e metadata completa.
@@ -47,14 +77,23 @@ class SemanticSearch:
         cleaned = (query or "").strip()
         if not cleaned:
             return []
+        if mode not in MODES:
+            raise ValueError(f"modo invalido: {mode}")
 
-        # Atalho: se a query e um CNPJ, resolve por igualdade exata.
-        exact = self._search_by_cnpj(cleaned, top_k)
-        if exact:
+        # CNPJ na consulta nao cai na busca semantica. Filtro que nao casa
+        # devolve lista vazia, em vez de ignorar uf, porte ou fonte.
+        if _query_has_cnpj(cleaned):
+            exact = self._search_by_cnpj(
+                cleaned,
+                top_k,
+                uf=uf,
+                porte=porte,
+                source=source,
+            )
             logger.debug("busca exata por CNPJ retornou %d resultado(s)", len(exact))
             return exact
 
-        vector = self.generator.generate_one(cleaned)
+        vector = None if mode == "trigram" else self.generator.generate_one(cleaned)
         rows = self.store.search(
             vector,
             top_k=top_k,
@@ -63,6 +102,7 @@ class SemanticSearch:
             source=source,
             min_score=min_score,
             query_text=cleaned,
+            mode=mode,
         )
         results = [self._format(row) for row in rows]
         logger.debug("busca '%s' -> %d resultado(s)", cleaned[:60], len(results))
@@ -73,7 +113,14 @@ class SemanticSearch:
         return [item["text_chunk"] for item in self.search(query, top_k=top_k)]
 
     # ------------------------------------------------------------------ #
-    def _search_by_cnpj(self, query: str, top_k: int) -> list[dict[str, Any]]:
+    def _search_by_cnpj(
+        self,
+        query: str,
+        top_k: int,
+        uf: str | None = None,
+        porte: str | None = None,
+        source: str | None = None,
+    ) -> list[dict[str, Any]]:
         match = CNPJ_PATTERN.search(query)
         if not match:
             return []
@@ -82,10 +129,19 @@ class SemanticSearch:
             return []
         rows = self.store.get_by_cnpj(digits)
         formatted = []
-        for row in rows[:top_k]:
+        for row in rows:
+            if not _matches_structured_filters(
+                row.get("metadata"),
+                uf=uf,
+                porte=porte,
+                source=source,
+            ):
+                continue
             item = self._format({**row, "score": 1.0, "id": row.get("id", 0)})
             item["match_type"] = "cnpj_exato"
             formatted.append(item)
+            if len(formatted) >= top_k:
+                break
         return formatted
 
     @staticmethod

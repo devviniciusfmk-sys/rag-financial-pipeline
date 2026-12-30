@@ -13,6 +13,7 @@ from psycopg2.extras import Json, RealDictCursor, execute_values
 from psycopg2.pool import ThreadedConnectionPool
 
 from config import settings, setup_logging
+from retrieval.metrics import combined_score, retrieval_weights
 
 logger = setup_logging()
 
@@ -49,6 +50,82 @@ def to_vector_literal(vector: Sequence[float] | np.ndarray) -> str:
     return "[" + ",".join(f"{float(x):.7g}" for x in array) + "]"
 
 
+# Nome nas duas direcoes: uma pergunta longa contra um nome curto zera
+# word_similarity(consulta, nome). O nome fantasia ja gravado entra na mesma
+# nota, sem exigir reindexacao. O texto segue com a consulta como agulha.
+_NAME_SCORE_SQL = """GREATEST(
+            word_similarity(%s, COALESCE(metadata->>'razao_social', '')),
+            word_similarity(COALESCE(metadata->>'razao_social', ''), %s),
+            word_similarity(%s, COALESCE(metadata->>'nome_fantasia', '')),
+            word_similarity(COALESCE(metadata->>'nome_fantasia', ''), %s)
+        )"""
+
+_LEXICAL_ORDER_SQL = f"""
+            %s * {_NAME_SCORE_SQL}
+            + %s * word_similarity(%s, text_chunk)
+            + %s * (COALESCE(metadata->>'razao_social', '') ILIKE %s)::int"""
+
+
+def _candidate_limit(top_k: int) -> int:
+    """Piscina maior que o corte final.
+
+    O ivfflat so se aplica em `ORDER BY embedding <=> constante LIMIT n`.
+    A soma hibrida nao e essa ordem. Cada piscina corta por um sinal, e o
+    LIMIT final reordena a uniao. Vinte vezes `top_k`, com piso 50.
+    """
+    return max(int(top_k) * 20, 50)
+
+
+def _filter_clause(filters: dict[str, Any]) -> tuple[str, list[Any]]:
+    where_parts: list[str] = []
+    params: list[Any] = []
+    if filters.get("uf"):
+        where_parts.append("metadata->>'uf' = %s")
+        params.append(str(filters["uf"]).upper())
+    if filters.get("porte"):
+        where_parts.append("(metadata->>'porte_cod' = %s OR metadata->>'porte' = %s)")
+        params.extend([filters["porte"], filters["porte"]])
+    if filters.get("source"):
+        where_parts.append("metadata->>'source' = %s")
+        params.append(filters["source"])
+    where = f"WHERE {' AND '.join(where_parts)}" if where_parts else ""
+    return where, params
+
+
+def _name_params(term: str) -> list[str]:
+    return [term, term, term, term]
+
+
+def _score_columns(vector_sql: str) -> str:
+    return f"""
+               {vector_sql} AS vector_score,
+               {_NAME_SCORE_SQL} AS name_score,
+               word_similarity(%s, text_chunk) AS text_score,
+               (COALESCE(metadata->>'razao_social', '') ILIKE %s)::int AS prefix_hit"""
+
+
+def _score_select_params(
+    term: str,
+    prefix: str,
+    vector_literal: str | None,
+) -> list[Any]:
+    params: list[Any] = []
+    if vector_literal is not None:
+        params.append(vector_literal)
+    params.extend(_name_params(term))
+    params.extend([term, prefix])
+    return params
+
+
+def _lexical_order_params(
+    weights: tuple[float, float, float, float],
+    term: str,
+    prefix: str,
+) -> list[Any]:
+    _vector_w, w_name, w_text, w_prefix = weights
+    return [w_name, *_name_params(term), w_text, term, w_prefix, prefix]
+
+
 def build_search_query(
     table: str,
     vector_literal: str,
@@ -58,61 +135,147 @@ def build_search_query(
     name_weight: float = 0.4,
     text_weight: float = 0.6,
     prefix_weight: float = 0.4,
+    mode: str = "hybrid",
 ) -> tuple[str, list[Any]]:
-    """Monta o SQL da busca hibrida e a lista de parametros na ordem correta.
+    """Monta o SQL de um modo e a lista de parametros na ordem correta.
 
     Funcao pura, separada de `VectorStore.search` para poder ser testada sem
-    banco: sao 12 placeholders em 4 sinais, e trocar a ordem de dois deles
-    corrompe o ranking silenciosamente.
+    banco. O numero de placeholders tem de ser o tamanho de `params`. O
+    trigrama nao calcula cosseno, entao nao recebe o literal do vetor.
+
+    O modo vetor ordena por distancia de cosseno, que e a ordem do ivfflat.
+    O hibrido une essa piscina a uma piscina lexical e reordena a uniao com
+    o peso de vetor vindo de `retrieval_weights`, nao com um 1 fixo no SQL.
+    Sem termo, o hibrido cai na mesma ordem do vetor.
     """
-    where_parts: list[str] = []
-    filter_params: list[Any] = []
-    if filters.get("uf"):
-        where_parts.append("metadata->>'uf' = %s")
-        filter_params.append(str(filters["uf"]).upper())
-    if filters.get("porte"):
-        where_parts.append("(metadata->>'porte_cod' = %s OR metadata->>'porte' = %s)")
-        filter_params.extend([filters["porte"], filters["porte"]])
-    if filters.get("source"):
-        where_parts.append("metadata->>'source' = %s")
-        filter_params.append(filters["source"])
-    where = f"WHERE {' AND '.join(where_parts)}" if where_parts else ""
-
+    where, filter_params = _filter_clause(filters)
     term = query_text.strip() if query_text and query_text.strip() else None
-    w_name = float(name_weight) if term else 0.0
-    w_text = float(text_weight) if term else 0.0
-    w_prefix = float(prefix_weight) if term else 0.0
+    weights = retrieval_weights(
+        mode,
+        has_term=term is not None,
+        name_weight=name_weight,
+        text_weight=text_weight,
+        prefix_weight=prefix_weight,
+    )
     prefix_pattern = f"{term}%" if term else "~~sem-prefixo~~"
+    blank = term or ""
+    limit = int(top_k)
 
-    query = f"""
+    if mode == "trigram":
+        query = f"""
         SELECT id,
                cnpj,
                text_chunk,
                metadata,
                created_at,
-               1 - (embedding <=> %s::vector) AS vector_score,
-               word_similarity(%s, COALESCE(metadata->>'razao_social', '')) AS name_score,
-               word_similarity(%s, text_chunk) AS text_score,
-               (COALESCE(metadata->>'razao_social', '') ILIKE %s)::int AS prefix_hit
+               {_score_columns("0::float")}
         FROM {table}
         {where}
-        ORDER BY (1 - (embedding <=> %s::vector))
-                 + %s * word_similarity(%s, COALESCE(metadata->>'razao_social', ''))
-                 + %s * word_similarity(%s, text_chunk)
-                 + %s * (COALESCE(metadata->>'razao_social', '') ILIKE %s)::int
+        ORDER BY ({_LEXICAL_ORDER_SQL})
                  DESC
         LIMIT %s
     """
+        params = (
+            _score_select_params(blank, prefix_pattern, None)
+            + filter_params
+            + _lexical_order_params(weights, blank, prefix_pattern)
+            + [limit]
+        )
+        return query, params
+
+    distance_order = mode == "vector" or term is None
+    vector_score_sql = "1 - (embedding <=> %s::vector)"
+    if distance_order:
+        query = f"""
+        SELECT id,
+               cnpj,
+               text_chunk,
+               metadata,
+               created_at,
+               {_score_columns(vector_score_sql)}
+        FROM {table}
+        {where}
+        ORDER BY embedding <=> %s::vector
+        LIMIT %s
+    """
+        params = (
+            _score_select_params(blank, prefix_pattern, vector_literal)
+            + filter_params
+            + [vector_literal, limit]
+        )
+        return query, params
+
+    score_cols = _score_columns(vector_score_sql)
+    select_params = _score_select_params(blank, prefix_pattern, vector_literal)
+    candidate_k = _candidate_limit(limit)
+    query = f"""
+        WITH vec_pool AS MATERIALIZED (
+            SELECT id,
+                   cnpj,
+                   text_chunk,
+                   metadata,
+                   created_at,
+                   {score_cols}
+            FROM {table}
+            {where}
+            ORDER BY embedding <=> %s::vector
+            LIMIT %s
+        ),
+        lex_pool AS MATERIALIZED (
+            SELECT id,
+                   cnpj,
+                   text_chunk,
+                   metadata,
+                   created_at,
+                   {score_cols}
+            FROM {table}
+            {where}
+            ORDER BY ({_LEXICAL_ORDER_SQL}) DESC
+            LIMIT %s
+        )
+        SELECT id,
+               cnpj,
+               text_chunk,
+               metadata,
+               created_at,
+               vector_score,
+               name_score,
+               text_score,
+               prefix_hit
+        FROM (
+            SELECT DISTINCT ON (id)
+                   id,
+                   cnpj,
+                   text_chunk,
+                   metadata,
+                   created_at,
+                   vector_score,
+                   name_score,
+                   text_score,
+                   prefix_hit
+            FROM (
+                SELECT * FROM vec_pool
+                UNION ALL
+                SELECT * FROM lex_pool
+            ) AS unidos
+            ORDER BY id
+        ) AS unicos
+        ORDER BY (
+            %s * vector_score
+            + %s * name_score
+            + %s * text_score
+            + %s * prefix_hit
+        ) DESC
+        LIMIT %s
+    """
     params = (
-        [vector_literal, term or "", term or "", prefix_pattern]
+        select_params
         + filter_params
-        + [
-            vector_literal,
-            w_name, term or "",
-            w_text, term or "",
-            w_prefix, prefix_pattern,
-            int(top_k),
-        ]
+        + [vector_literal, candidate_k]
+        + select_params
+        + filter_params
+        + _lexical_order_params(weights, blank, prefix_pattern)
+        + [candidate_k, weights[0], weights[1], weights[2], weights[3], limit]
     )
     return query, params
 
@@ -314,44 +477,43 @@ class VectorStore:
         name_weight: float = 0.4,
         text_weight: float = 0.6,
         prefix_weight: float = 0.4,
+        mode: str = "hybrid",
     ) -> list[dict[str, Any]]:
-        """Busca hibrida: cosseno no embedding + trigrama na razao social.
+        """Busca no modo pedido. Nao mede o indice de empresas.
 
-        O vetor sozinho erra nomes proprios ("Itau Unibanco" nao casava com
-        nada); o trigrama sozinho nao entende semantica. O score final e
-        `vetor + name_weight * similaridade_do_nome`, e ambos os componentes
-        voltam no resultado para inspecao.
+        O modo vetor ordena por `embedding <=> consulta`, a ordem em que o
+        ivfflat pode ser usado. O hibrido une essa piscina a uma piscina
+        lexical e reordena pelos pesos de `retrieval_weights`. O trigrama
+        nao calcula cosseno.
 
-        Usa `word_similarity` e nao `similarity`: a segunda compara as strings
-        inteiras, entao "Nu Pagamentos" contra "Nu Pagamentos S.A. - Instituicao
-        De Pagamento" dava 0.412 -- empatado com "Pagamentos Limitados Ltda"
-        (0.407). `word_similarity` procura a melhor subsequencia dentro do alvo
-        e da 1.000 para o primeiro, 0.786 para o segundo.
-
-        Quatro sinais somados:
-          * cosseno do embedding (semantica)
-          * trigrama na razao social (nome proprio)
-          * trigrama no texto do chunk (termo literal como "Open Finance",
-            que aparece no texto mas nao no nome da instituicao)
-          * bonus de prefixo exato na razao social
+        O nome usa o maior `word_similarity` nas duas direcoes, na razao
+        social e em `metadata.nome_fantasia` ja gravado. O texto usa a
+        consulta como agulha. O prefixo exige que a razao comece pelo termo.
 
         `min_score` filtra pelo score do vetor; o default -1.0 nao descarta
-        nada, para nunca devolver lista vazia quando ha candidatos ruins.
+        nada.
         """
         term = query_text.strip() if query_text and query_text.strip() else None
-        weight = float(name_weight) if term else 0.0
-        text_weight = float(text_weight) if term else 0.0
-        prefix_weight = float(prefix_weight) if term else 0.0
+        weights = retrieval_weights(
+            mode,
+            has_term=term is not None,
+            name_weight=name_weight,
+            text_weight=text_weight,
+            prefix_weight=prefix_weight,
+        )
+        if mode != "trigram" and query_embedding is None:
+            raise ValueError("busca vetorial precisa do embedding da consulta")
 
         query, params = build_search_query(
             table=TABLE_NAME,
-            vector_literal=to_vector_literal(query_embedding),
+            vector_literal="" if mode == "trigram" else to_vector_literal(query_embedding),
             query_text=query_text,
             filters={"uf": uf, "porte": porte, "source": source},
             top_k=top_k,
             name_weight=name_weight,
             text_weight=text_weight,
             prefix_weight=prefix_weight,
+            mode=mode,
         )
         with self.cursor() as cur:
             cur.execute(query, params)
@@ -363,7 +525,7 @@ class VectorStore:
             name_score = float(row["name_score"] or 0.0)
             text_score = float(row["text_score"] or 0.0)
             prefix_hit = int(row["prefix_hit"] or 0)
-            if vector_score < min_score:
+            if mode != "trigram" and vector_score < min_score:
                 continue
             metadata = row["metadata"] or {}
             results.append(
@@ -372,10 +534,9 @@ class VectorStore:
                     "cnpj": row["cnpj"],
                     "text_chunk": row["text_chunk"],
                     "score": round(
-                        vector_score
-                        + weight * name_score
-                        + text_weight * text_score
-                        + prefix_weight * prefix_hit,
+                        combined_score(
+                            vector_score, name_score, text_score, prefix_hit, weights
+                        ),
                         4,
                     ),
                     "vector_score": round(vector_score, 4),

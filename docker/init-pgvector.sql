@@ -25,5 +25,8 @@ CREATE INDEX IF NOT EXISTS company_embeddings_cnpj_idx
     ON company_embeddings (cnpj);
 CREATE INDEX IF NOT EXISTS company_embeddings_metadata_gin
     ON company_embeddings USING gin (metadata jsonb_path_ops);
+-- O ivfflat entra no plano quando o ORDER BY e `embedding <=>` constante.
+-- A busca vetorial e a piscina vetorial do hibrido usam essa ordem.
+-- Nao recriar o indice por este arquivo.
 CREATE INDEX IF NOT EXISTS company_embeddings_vec_idx
     ON company_embeddings USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);

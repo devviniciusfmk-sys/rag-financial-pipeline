@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import httpx
+import httpx2
 import openai
 import pytest
 
@@ -87,7 +87,8 @@ def test_cai_para_o_fallback_quando_primario_falha() -> None:
     def fake_call(model: str, messages: list[dict[str, str]]) -> str:
         tentativas.append(model)
         if model == chain.model:
-            raise openai.APIConnectionError(request=None)
+            request = httpx2.Request("POST", "https://example.test/chat/completions")
+            raise openai.APIConnectionError(request=request)
         return "Resposta do secundario."
 
     chain._call_model = fake_call
@@ -126,8 +127,8 @@ def test_chave_invalida_nao_tenta_o_fallback() -> None:
 
     def fake_call(model: str, messages: list[dict[str, str]]) -> str:
         tentativas.append(model)
-        resposta = httpx.Response(
-            401, request=httpx.Request("POST", "https://openrouter.ai/api/v1/x")
+        resposta = httpx2.Response(
+            401, request=httpx2.Request("POST", "https://openrouter.ai/api/v1/x")
         )
         raise openai.AuthenticationError("chave invalida", response=resposta, body=None)
 
@@ -190,13 +191,26 @@ def test_ask_monta_sources_e_metricas() -> None:
 
 
 def test_health_reporta_configuracao() -> None:
-    chain = make_chain()
+    chain = RAGChain(
+        searcher=FakeSearcher([DOCUMENTO]),
+        api_key="sk-test",
+        base_url="https://openrouter.ai/api/v1",
+    )
     saude = chain.health()
 
     assert saude["model"] == chain.model
     assert saude["fallback_model"] == chain.fallback_model
     assert saude["api_key_configured"] is True
-    assert saude["base_url"].startswith("https://")
+    assert saude["base_url"] == "https://openrouter.ai/api/v1"
+
+
+def test_health_preserva_base_url_http() -> None:
+    chain = RAGChain(
+        searcher=FakeSearcher([]),
+        api_key="sk-test",
+        base_url="http://proxy.local/v1",
+    )
+    assert chain.health()["base_url"] == "http://proxy.local/v1"
 
 
 def test_health_detecta_chave_placeholder() -> None:

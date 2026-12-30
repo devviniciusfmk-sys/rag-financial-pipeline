@@ -257,10 +257,20 @@ def build_chunk_text(
     porte: str,
     uf: str,
     capital: float,
+    nome_fantasia: str = "",
 ) -> str:
-    """Template unico de texto para embedding."""
+    """Template unico de texto para embedding.
+
+    `nome_fantasia` so entra na proxima ingestao. O indice atual nao e
+    regravado por esta mudanca.
+    """
+    limpo = (nome_fantasia or "").strip()
+    fantasia = ""
+    if limpo and limpo != NOT_INFORMED:
+        fantasia = f"Nome fantasia: {limpo}. "
     return (
         f"Empresa: {razao_social}. "
+        f"{fantasia}"
         f"CNPJ: {cnpj}. "
         f"Situacao: {situacao}. "
         f"CNAE: {cnae}. "
@@ -278,6 +288,7 @@ def build_embed_text(
     municipio: str = "",
     segmento: str = "",
     situacao: str = "",
+    nome_fantasia: str = "",
 ) -> str:
     """Texto enxuto que vai para o vetor.
 
@@ -289,14 +300,18 @@ def build_embed_text(
           segmento S1/S2, Sao Paulo"
     """
     partes = [razao_social.strip()]
-    extras = [
+    fantasia = (nome_fantasia or "").strip()
+    extras = []
+    if fantasia and fantasia != NOT_INFORMED and fantasia.lower() != partes[0].lower():
+        extras.append(fantasia)
+    extras.extend([
         cnae,
         segmento and f"segmento {segmento}",
         porte,
         municipio,
         uf if uf and uf != NOT_INFORMED else "",
         situacao if situacao and situacao not in {NOT_INFORMED, "Ativa"} else "",
-    ]
+    ])
     limpos = [
         str(e).strip()
         for e in extras
@@ -640,8 +655,12 @@ def load_bacen(path: Path | None = None) -> pd.DataFrame:
         if not cnpj or name == NOT_INFORMED:
             continue
         servers = item.get("AuthorisationServers") or []
-        rows.append(
-            {
+        friendly = clean_text(
+            item.get("CustomerFriendlyName") or item.get("FriendlyName"),
+            default="",
+            title_case=True,
+        )
+        row = {
                 "cnpj": cnpj,
                 "razao_social": name,
                 "situacao_desc": clean_text(item.get("Status"), default="Ativa"),
@@ -661,8 +680,10 @@ def load_bacen(path: Path | None = None) -> pd.DataFrame:
                 "organisation_id": clean_text(item.get("OrganisationId"), default=""),
                 "authorisation_servers": len(servers) if isinstance(servers, list) else 0,
                 "source": "bacen",
-            }
-        )
+        }
+        if friendly and friendly != NOT_INFORMED:
+            row["nome_fantasia"] = friendly
+        rows.append(row)
 
     df = pd.DataFrame(rows).drop_duplicates(subset=["cnpj"])
     logger.info("bacen: %d participantes limpos", len(df))
@@ -687,7 +708,12 @@ def _row_to_chunk(row: dict[str, Any]) -> Chunk | None:
     capital = float(row.get("capital_social_num") or 0.0)
     source = str(row.get("source") or "desconhecida")
 
-    text = build_chunk_text(razao_social, cnpj, situacao, cnae, porte, uf, capital)
+    nome_fantasia = clean_text(row.get("nome_fantasia"), default="")
+    if nome_fantasia == NOT_INFORMED:
+        nome_fantasia = ""
+    text = build_chunk_text(
+        razao_social, cnpj, situacao, cnae, porte, uf, capital, nome_fantasia=nome_fantasia
+    )
     embed_text = build_embed_text(
         razao_social=razao_social,
         cnae=cnae,
@@ -696,6 +722,7 @@ def _row_to_chunk(row: dict[str, Any]) -> Chunk | None:
         municipio=str(row.get("municipio") or ""),
         segmento=str(row.get("segmento") or ""),
         situacao=situacao,
+        nome_fantasia=nome_fantasia,
     )
     metadata = {
         "razao_social": razao_social,
